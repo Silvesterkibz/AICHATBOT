@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>IIM Australia (demo) - Information Management</title>
+  <link rel="stylesheet" href="/css/public.css?v=9">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="container">
+      <a href="/" class="brand">
+        <span class="brand-mark">iim<span class="brand-dot">●</span></span>
+        <span class="brand-text">Institute of Information Management<small>Australia</small></span>
+      </a>
+      <span class="group-tag">group 7<small>koi</small></span>
+    </div>
+  </header>
+
+  <main class="hero">
+    <section class="container">
+      <p class="eyebrow">INFORMATION AND KNOWLEDGE</p>
+      <h1>Connect through<br>information.</h1>
+      <!--<p>
+        A community for people working with information, data, records and knowledge management.
+      </p>
+      <p>
+        Explore membership, certification and training, or ask a question using the
+        <strong>Ask us</strong> button.
+      </p>-->
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <span>Demo web · Not an official IIM service</span>
+    </div>
+  </footer>
+
+  <!-- Chat button -->
+  <button id="chat-open" class="chat-launch">Ask us</button>
+
+  <section id="chat-window" class="chat" role="dialog" aria-label="IIM support chat" hidden>
+    <div class="chat-header">
+      <div>
+        <p class="chat-title">IIM support</p>
+      </div>
+      <button id="chat-close" class="chat-close" aria-label="Close chat">×</button>
+    </div>
+
+    <div id="chat-messages" class="chat-body" aria-live="polite"></div>
+
+    <form id="request-form" class="request-form" hidden>
+      <p class="form-title">Leave a request for our team</p>
+      <p class="form-note">We'll reply by email. Please don't include passwords or payment details.</p>
+      <label>Name
+        <input name="name" required maxlength="100" autocomplete="name">
+      </label>
+      <label>Email
+        <input name="email" type="email" required maxlength="254" autocomplete="email">
+      </label>
+      <label>Phone (optional)
+        <input name="phone" type="tel" maxlength="40" autocomplete="tel">
+      </label>
+      <label>Your request
+        <textarea name="message" required maxlength="3000" rows="3"></textarea>
+      </label>
+      <div class="form-actions">
+        <button class="primary">Send request</button>
+        <button type="button" id="request-cancel" class="secondary">Cancel</button>
+      </div>
+    </form>
+
+    <p id="chat-error" class="chat-error" role="alert" hidden></p>
+
+    <div class="chat-links">
+      <button id="request-open" class="text-button">Leave a request for our team →</button>
+    </div>
+    <form id="question-form" class="chat-input">
+      <label for="question" class="sr-only">Your question</label>
+      <input id="question" maxlength="1000" placeholder="Type your question…" autocomplete="off">
+      <button id="question-send" class="primary">Send</button>
+    </form>
+  </section>
+
+  <script type="module" src="/js/chat.js?v=7"></script>
+</body>
+</html>

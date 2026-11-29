@@ -1,0 +1,76 @@
+/* desk-extra.css - small additions to desk.css (the SupportDesk design) for the new pages. */
+
+/* Pop-up messages ("Saved.", errors) in the top-right corner. */
+.toast{position:fixed;top:20px;right:20px;z-index:60;max-width:380px;box-shadow:0 6px 28px #0001}
+
+/* Second row of filter buttons (All / Mine / Unassigned) next to the status filters. */
+.tools-left{display:flex;gap:14px;flex-wrap:wrap}
+.filters+.filters{border-left:1px solid #e1e8e2;padding-left:14px}
+
+/* Red text button (Disable account). */
+.text-button.warn{color:#b56654}
+
+/* Buttons inside staff cards. */
+.panel-actions{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:14px}
+.panel-actions .text-button{display:inline-flex;margin:0}
+
+/* The temporary password shown once after adding / resetting an account. */
+.temp-password{font:600 20px ui-monospace,Consolas,monospace;letter-spacing:1px;background:#fff8e8;border:1px dashed #d9b768;border-radius:8px;padding:12px 16px;margin:14px 0;user-select:all;color:#533d18;text-align:center}
+
+/* Ticket pop-up details. */
+.ticket-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 16px}
+.ticket-block{margin:16px 0}
+.ticket-block h3{font-size:12px;color:#8b9a91;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px}
+.ticket-block .pre{background:#f7faf5;border-radius:8px;padding:12px;color:#314b39;font-size:12px}
+.transcript p{font-size:12px;margin:4px 0}
+.form-grid.three{grid-template-columns:1fr 1fr 1fr}
+@media(max-width:760px){.form-grid.three{grid-template-columns:1fr}}
+
+/* Rows you can click in a table. */
+tr.clickable{cursor:pointer}
+tr.clickable:hover td{background:#fafcfb}
+
+/* Small spacing helpers. */
+.mt{margin-top:20px}
+.page-title .actions{display:flex;gap:10px}
+
+/* Counts inside filter buttons, e.g. "Open 4". */
+.filters button .n{margin-left:6px;font-size:10px;background:#edf1ed;border-radius:4px;padding:1px 6px}
+.filters button.selected .n{background:#d2e3d4}
+
+/* Small labels next to a ticket in the list. */
+.flag{display:inline-block;margin-left:6px;border-radius:4px;padding:2px 6px;font-size:9px;font-weight:600;vertical-align:middle}
+.flag.waiting{background:#fff4df;color:#a5762a}
+.flag.email{background:#fff0eb;color:#aa5542}
+
+/* Page buttons under the ticket table. */
+.pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:12px;color:#7b8984}
+
+/* "Try a question" results. */
+.score{display:inline-block;min-width:44px;text-align:center;border-radius:4px;padding:2px 6px;font-size:10px;font-weight:600}
+.score.used{background:#e7f1e7;color:#3f6b44}
+.score.unused{background:#f1f1ef;color:#8b998f}
+.test-form{display:flex;gap:10px;align-items:flex-end}
+.test-form label{flex:1;margin:0}
+
+/* Other requests from the same customer. */
+.other-tickets{list-style:none;padding:0;margin:0}
+.other-tickets li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f0f3f0;font-size:12px}
+
+/* --- Simplified screens --- */
+/* "Needs attention" list on the Overview. */
+.attention{list-style:none;margin:0;padding:0;background:#fff;border:1px solid #e2e9e4;border-radius:10px}
+.attention li{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid #edf0ed;font-size:12px}
+.attention li:last-child{border-bottom:0}
+.attention .why{min-width:120px}
+.attention .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* One message box with two buttons in the ticket pop-up. */
+.message-actions{display:flex;gap:10px;flex-wrap:wrap}
+/* Folded sections in the ticket pop-up. */
+.modal details{border-top:1px solid #e6ece7;padding:12px 0}
+.modal details summary{cursor:pointer;font-weight:600;color:#4d6858}
+
+/* Knowledge editor */
+.row-actions{display:flex;gap:16px;align-items:center;justify-content:flex-end}
+.topic-text{min-height:260px;line-height:1.6}
+.topic-questions{min-height:120px;line-height:1.6}

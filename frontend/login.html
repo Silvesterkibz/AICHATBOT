@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Staff sign in - IIM Support</title>
+  <link rel="stylesheet" href="/css/desk.css">
+  <link rel="stylesheet" href="/css/desk-extra.css">
+</head>
+<body>
+  <main class="login">
+    <div class="login-art">
+      <span class="brand"><span class="logo">◈</span> IIM Support</span>
+      <!--<h1>A little less admin.<br>A lot more care.</h1>
+      <p>The support workspace for the IIM Australia team.</p>-->
+    </div>
+    <section>
+      <span class="eyebrow"> STAFF ACCESS</span>
+      <h1>Sign in</h1>
+      <p>IIM admins and support staff.</p>
+
+      <p id="message" role="alert" class="error" hidden></p>
+
+      <form id="login-form" class="mt">
+        <label>Email
+          <input name="email" type="email" required autocomplete="username">
+        </label>
+        <label>Password
+          <input name="password" type="password" required autocomplete="current-password">
+        </label>
+        <button class="primary">Sign in</button>
+      </form>
+      <small>Forgot your password? Please contact an admin.</small>
+      <small><a href="/">← Back to the website</a></small>
+    </section>
+  </main>
+  <script type="module" src="/js/login.js?v=2"></script>
+</body>
+</html>

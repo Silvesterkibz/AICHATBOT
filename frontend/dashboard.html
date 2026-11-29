@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Dashboard - IIM Support</title>
+  <link rel="stylesheet" href="/css/desk.css">
+  <link rel="stylesheet" href="/css/desk-extra.css?v=5">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/dashboard.html"><span class="logo">◈</span> IIM Support</a>
+      
+      <span class="nav-label">DASHBOARD</span>
+      <!-- The menu buttons are added by js/dashboard/main.js, depending on the user's role. -->
+      <nav id="nav" aria-label="Dashboard sections"></nav>
+
+      <div class="sidebar-bottom">
+        <a href="/" target="_blank" rel="noopener"><span data-icon="globe" data-size="16"></span> Public website</a>
+        <a href="/change-password.html"><span data-icon="key" data-size="16"></span> Change password</a>
+        <a href="#" id="logout"><span data-icon="logout" data-size="16"></span> Sign out</a>
+        <div class="profile">
+          <span class="avatar sage" id="profile-initial"></span>
+          <div><strong id="profile-name"></strong><small id="profile-role"></small></div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header>
+        <div class="breadcrumb">DASHBOARD <span data-icon="chevron" data-size="14"></span> <b id="crumb"></b></div>
+      </header>
+      <!-- The selected section is drawn inside here by the files in js/dashboard/. -->
+      <div class="content" id="content"></div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+  <div id="idle-root"></div>
+
+  <script type="module" src="/js/dashboard/main.js?v=1"></script>
+</body>
+</html>

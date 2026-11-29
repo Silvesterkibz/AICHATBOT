@@ -1,0 +1,18 @@
+# Python virtual environment (each person creates their own)
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets and local settings - never share these
+.env
+
+# Local databases (created when the app runs)
+*.db
+backend/data/
+backend/chroma_data/
+
+# Editor and system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
