@@ -12,9 +12,10 @@ correct ("who did what") and a disabled account cannot sign in.
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.audit import audit
 from app.database import get_connection, now
 from app.security import (
     end_all_sessions, hash_password, require_admin, same_site_only, temporary_password, valid_email,
@@ -79,7 +80,7 @@ def list_staff():
 
 
 @router.post("", status_code=201)
-def add_staff(body: NewStaff):
+def add_staff(body: NewStaff, request: Request, admin: dict = Depends(require_admin)):
     email = body.email.strip().lower()
     if not valid_email(email):
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
@@ -94,6 +95,8 @@ def add_staff(body: NewStaff):
             (body.name.strip(), email, hash_password(password), body.role, now()),
         )
 
+    audit("staff.added", request, user_id=admin["id"], details=f"{email} as {body.role}")
+
     # The temporary password is shown ONCE, here. We only store its hash,
     # so nobody (not even an admin) can look it up later.
     return {
@@ -106,7 +109,7 @@ def add_staff(body: NewStaff):
 
 
 @router.patch("/{user_id}")
-def change_staff(user_id: int, body: StaffChanges, admin: dict = Depends(require_admin)):
+def change_staff(user_id: int, body: StaffChanges, request: Request, admin: dict = Depends(require_admin)):
     with get_connection() as connection:
         account = _get_account(connection, user_id)
 
@@ -143,11 +146,21 @@ def change_staff(user_id: int, body: StaffChanges, admin: dict = Depends(require
 
     if body.is_active is False:
         end_all_sessions(user_id)   # sign them out immediately
+
+    changes = []
+    if body.name is not None and body.name.strip() != account["name"]:
+        changes.append("name changed")
+    if body.role is not None and body.role != account["role"]:
+        changes.append(f"role {account['role']} -> {body.role}")
+    if body.is_active is not None and bool(body.is_active) != bool(account["is_active"]):
+        changes.append("enabled" if body.is_active else "disabled")
+    if changes:
+        audit("staff.changed", request, user_id=admin["id"], details=f"{account['email']}: {', '.join(changes)}")
     return {"updated": True}
 
 
 @router.post("/{user_id}/reset-password")
-def reset_password(user_id: int, admin: dict = Depends(require_admin)):
+def reset_password(user_id: int, request: Request, admin: dict = Depends(require_admin)):
     if user_id == admin["id"]:
         raise HTTPException(status_code=400, detail="Use 'change password' for your own account.")
 
@@ -159,6 +172,7 @@ def reset_password(user_id: int, admin: dict = Depends(require_admin)):
             (hash_password(password), user_id),
         )
     end_all_sessions(user_id)   # the old password's sessions stop working
+    audit("staff.password_reset", request, user_id=admin["id"], details=account["email"])
     return {
         "email": account["email"],
         "temporary_password": password,

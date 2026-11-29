@@ -46,6 +46,14 @@ MIN_PASSWORD_LENGTH = 12
 # leave this off. On the hosting server set the environment variable COOKIE_SECURE=1.
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0") == "1"
 
+# Sign-in attempts allowed from one address (IP) in FAILED_LOGIN_WINDOW_MINUTES.
+# Stops one attacker trying many accounts (the per-email lockout alone cannot).
+LOGIN_ATTEMPTS_PER_IP = int(os.getenv("LOGIN_ATTEMPTS_PER_IP", "20"))
+
+# The API test pages (/docs, /openapi.json) list every API address. They are OFF unless
+# API_DOCS=1 (turn on only on your own computer, never on the hosted site).
+API_DOCS = os.getenv("API_DOCS", "0") == "1"
+
 # --- Public form limits -----------------------------------------------------
 
 # How many requests (tickets) one visitor can send ...

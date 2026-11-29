@@ -147,6 +147,19 @@ CREATE TABLE IF NOT EXISTS knowledge_topics (
 CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON tickets(assigned_to, status);
 CREATE INDEX IF NOT EXISTS idx_history_ticket  ON ticket_history(ticket_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_email  ON login_attempts(email, attempted_at);
+
+-- Security log: sign-ins, refused requests and admin actions (see audit.py).
+-- Never holds passwords or session tokens; IP addresses are hashed.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at  TEXT NOT NULL,
+    user_id     INTEGER REFERENCES users(id),   -- who (empty if not signed in)
+    action      TEXT NOT NULL,                  -- e.g. 'login.failed', 'staff.disabled'
+    outcome     TEXT NOT NULL DEFAULT 'ok',     -- 'ok', 'failed' or 'refused'
+    details     TEXT,                           -- short description
+    ip_hash     TEXT                            -- hashed IP address
+);
+CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_log(created_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_user   ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_email   ON tickets(customer_email);
 """

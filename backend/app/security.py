@@ -22,6 +22,7 @@ from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHas
 from fastapi import Depends, HTTPException, Request
 
 from app import config
+from app.audit import audit
 from app.database import get_connection, now
 
 # ---------------------------------------------------------------------------
@@ -124,6 +125,14 @@ def create_session(user_id: int) -> str:
     return token
 
 
+def user_id_for_token(token: str) -> int | None:
+    """Whose session is this? (Used to log sign-outs.)"""
+    with get_connection() as connection:
+        row = connection.execute("SELECT user_id FROM sessions WHERE token_hash = ?",
+                                 (_hash_token(token),)).fetchone()
+    return row["user_id"] if row else None
+
+
 def end_session(token: str) -> None:
     """Log out: delete the session so the cookie no longer works."""
     with get_connection() as connection:
@@ -181,9 +190,14 @@ def _signed_in_user(request: Request, touch: bool = True) -> dict:
             (_hash_token(token),),
         ).fetchone()
 
-        if row is None or not row["is_active"]:
-            raise NOT_SIGNED_IN
+        if row is not None and not row["is_active"]:
+            row = None   # a disabled account counts as "not signed in"
+    # Checked AFTER the `with` block, so the database is free for the log line.
+    if row is None:
+        audit("session.invalid", request, outcome="refused", details="unknown or disabled session")
+        raise NOT_SIGNED_IN
 
+    with get_connection() as connection:
         current_time = datetime.now(timezone.utc)
         idle_limit = datetime.fromisoformat(row["last_seen_at"]) + timedelta(minutes=config.IDLE_TIMEOUT_MINUTES)
         expired = current_time > idle_limit or current_time > datetime.fromisoformat(row["expires_at"])
@@ -200,6 +214,7 @@ def _signed_in_user(request: Request, touch: bool = True) -> dict:
 
     # Raised AFTER the `with` block, so the delete above is saved, not cancelled.
     if expired:
+        audit("session.expired", request, user_id=row["id"], outcome="refused")
         raise HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
 
     return {
@@ -234,9 +249,11 @@ def current_user_quiet(request: Request) -> dict:
     return user
 
 
-def require_admin(user: dict = Depends(current_user)) -> dict:
+def require_admin(request: Request, user: dict = Depends(current_user)) -> dict:
     """Only admins may continue."""
     if user["role"] != "admin":
+        audit("access.denied", request, user_id=user["id"], outcome="refused",
+              details=f"{request.method} {request.url.path}")
         raise HTTPException(status_code=403, detail="Administrator access required.")
     return user
 
@@ -250,6 +267,8 @@ def same_site_only(request: Request) -> None:
     """
     origin = request.headers.get("origin")
     if origin and urlparse(origin).netloc != request.headers.get("host"):
+        audit("request.blocked", request, outcome="refused",
+              details=f"from {origin[:100]} to {request.method} {request.url.path}")
         raise HTTPException(status_code=403, detail="Request blocked: wrong website.")
 
 

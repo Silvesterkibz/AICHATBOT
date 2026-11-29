@@ -12,17 +12,19 @@ routes/admin.py - admin overview, chatbot questions, knowledge base and export.
     POST /api/admin/knowledge/rebuild     rebuild the search index from the topics
     POST /api/admin/knowledge/test        "Try a question": see which chunks match
     GET  /api/admin/tickets.csv           download all tickets as a spreadsheet file
+    GET  /api/admin/audit                 the security log (newest first)
 """
 
 import csv
 import io
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app import config
+from app.audit import audit
 from app.database import get_connection, now
 from app.rag.answer import needs_person
 from app.rag.knowledge import clean_questions, files_not_imported, import_files, update_from_files, make_slug, rebuild_index, search
@@ -129,7 +131,7 @@ def _clean(body: TopicText) -> tuple[str, str, str, str]:
 
 
 @router.post("/knowledge", status_code=201)
-def add_topic(body: TopicText, admin: dict = Depends(current_user)):
+def add_topic(body: TopicText, request: Request, admin: dict = Depends(current_user)):
     title, source, questions, text = _clean(body)
     with get_connection() as connection:
         cursor = connection.execute(
@@ -138,11 +140,12 @@ def add_topic(body: TopicText, admin: dict = Depends(current_user)):
             (make_slug(title, connection), title, source, questions, text, now(), now(), admin["id"]),
         )
         topic_id = cursor.lastrowid
+    audit("knowledge.added", request, user_id=admin["id"], details=f"#{topic_id} {title}")
     return {"id": topic_id, **_rebuild_or_fail()}
 
 
 @router.put("/knowledge/{topic_id}")
-def edit_topic(topic_id: int, body: TopicText, admin: dict = Depends(current_user)):
+def edit_topic(topic_id: int, body: TopicText, request: Request, admin: dict = Depends(current_user)):
     title, source, questions, text = _clean(body)
     with get_connection() as connection:
         result = connection.execute(
@@ -152,11 +155,12 @@ def edit_topic(topic_id: int, body: TopicText, admin: dict = Depends(current_use
         )
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="Topic not found.")
+    audit("knowledge.edited", request, user_id=admin["id"], details=f"#{topic_id} {title}")
     return _rebuild_or_fail()
 
 
 @router.patch("/knowledge/{topic_id}")
-def switch_topic(topic_id: int, body: TopicSwitch, admin: dict = Depends(current_user)):
+def switch_topic(topic_id: int, body: TopicSwitch, request: Request, admin: dict = Depends(current_user)):
     """Topics are turned off, not deleted, so they can be turned on again later."""
     with get_connection() as connection:
         result = connection.execute(
@@ -165,18 +169,22 @@ def switch_topic(topic_id: int, body: TopicSwitch, admin: dict = Depends(current
         )
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="Topic not found.")
+    audit("knowledge.turned_on" if body.is_active else "knowledge.turned_off", request,
+          user_id=admin["id"], details=f"#{topic_id}")
     return _rebuild_or_fail()
 
 
 @router.post("/knowledge/import")
-def import_knowledge_files():
+def import_knowledge_files(request: Request, admin: dict = Depends(current_user)):
     added = import_files()
     changed = update_from_files()
+    audit("knowledge.imported", request, user_id=admin["id"], details=f"{len(added)} new, {changed} updated")
     return {"imported": len(added), **(_rebuild_or_fail() if added or changed else {})}
 
 
 @router.post("/knowledge/rebuild")
-def rebuild():
+def rebuild(request: Request, admin: dict = Depends(current_user)):
+    audit("knowledge.rebuilt", request, user_id=admin["id"])
     return _rebuild_or_fail()
 
 
@@ -193,6 +201,19 @@ def test_question(body: QuestionText):
     }
 
 
+@router.get("/audit")
+def audit_log(limit: int = 200):
+    """The newest security log lines (admins only). Newest first."""
+    limit = max(1, min(limit, 1000))
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT a.created_at, a.action, a.outcome, a.details, u.name AS user_name, a.ip_hash "
+            "FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def _safe_cell(value) -> str:
     """Stop "CSV injection": a cell starting with = + - @ could run as a formula in Excel.
     Visitors type some of this text, so we put an apostrophe in front of such cells."""
@@ -201,7 +222,8 @@ def _safe_cell(value) -> str:
 
 
 @router.get("/tickets.csv")
-def export_tickets():
+def export_tickets(request: Request, admin: dict = Depends(current_user)):
+    audit("tickets.exported", request, user_id=admin["id"], details="CSV download")
     with get_connection() as connection:
         rows = connection.execute(
             "SELECT t.reference, t.created_at, t.status, t.priority, u.name AS assigned_to, "

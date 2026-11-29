@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
+from app import config
 from app.config import PROJECT_FOLDER
 from app.database import create_tables, get_connection
 from app.rag.knowledge import has_topics, import_files, index_is_empty, rebuild_index, update_from_files
@@ -25,6 +26,8 @@ from app.routes import admin, auth, public, staff, tickets
 async def lifespan(app: FastAPI):
     """Code before `yield` runs once when the server starts."""
     create_tables()
+    if not config.COOKIE_SECURE:
+        print("Note: COOKIE_SECURE is off. Fine on your own computer; set COOKIE_SECURE=1 when hosted on https.")
     try:
         # First start: copy the knowledge files into the database.
         if not has_topics():
@@ -42,7 +45,14 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="IIM Chatbot", lifespan=lifespan)
+app = FastAPI(
+    title="IIM Chatbot",
+    lifespan=lifespan,
+    # The /docs test page is only switched on with API_DOCS=1 (see config.py).
+    docs_url="/docs" if config.API_DOCS else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if config.API_DOCS else None,
+)
 
 
 @app.middleware("http")
@@ -53,6 +63,9 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"     # browsers must trust our file types
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if config.COOKIE_SECURE:
+        # HTTPS site: tell browsers to always use https:// for the next year (HSTS).
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"         # never keep API data in a cache
     else:
