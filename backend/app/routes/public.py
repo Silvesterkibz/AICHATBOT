@@ -61,11 +61,14 @@ def chat(body: ChatQuestion, request: Request):
     if not question:
         raise HTTPException(status_code=400, detail="Please type a question.")
 
-    too_many = HTTPException(status_code=429, detail="You have asked a lot of questions. Please wait a while and try again.")
+    # One limit per visitor address (no limit for the whole website - see config.py).
+    # The message still helps: it gives the contact email, and the chat opens the request form.
     if not allow(f"chat-ip:{hashed(client_ip(request))}", config.CHATS_PER_IP_PER_HOUR, 60):
-        raise too_many
-    if not allow("chat-total", config.CHATS_PER_DAY_TOTAL, 24 * 60):
-        raise too_many
+        raise HTTPException(
+            status_code=429,
+            detail=(f"You've asked a lot of questions in a short time. You can still email our team at "
+                    f"{config.PUBLIC_CONTACT_EMAIL}, or leave a request below and we'll reply by email."),
+        )
 
     history = [m.model_dump() for m in body.history[-6:]]
     result = answer_question(question, history)

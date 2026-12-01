@@ -231,8 +231,15 @@ def has_topics() -> bool:
 # The search index (Chroma)
 # ---------------------------------------------------------------------------
 
+# Goes up by one at every rebuild. answer.py uses it to forget remembered answers
+# when the knowledge changes.
+index_version = 0
+
+
 def rebuild_index() -> dict:
     """Delete the old index and load every ACTIVE topic from the database again."""
+    global index_version
+    index_version += 1
     # Split long answers into pieces of about 800 characters. The 100-character overlap
     # means a sentence cut at a boundary still appears whole in one of the pieces.
     splitter = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=100)

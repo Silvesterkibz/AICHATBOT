@@ -97,10 +97,19 @@ AI_ANSWERS_PER_DAY = int(os.getenv("AI_ANSWERS_PER_DAY", "300"))
 CONTACT_TOPICS = {"contact"}
 
 # Chat limits for visitors.
-# (Raise it in .env while testing, e.g. CHATS_PER_IP_PER_HOUR=500 - everyone on one
-# computer shares the same address.)
-CHATS_PER_IP_PER_HOUR = int(os.getenv("CHATS_PER_IP_PER_HOUR", "30"))
-CHATS_PER_DAY_TOTAL = 3000
+# Questions one visitor address can ask per hour. Real visitors ask 3-10, so they never
+# notice. (Offices and campuses share one address, so this is kept generous.)
+# There is NO limit for the whole website: one attacker must not be able to block
+# everybody. Floods are stopped per address here and by Cloudflare in front.
+CHATS_PER_IP_PER_HOUR = int(os.getenv("CHATS_PER_IP_PER_HOUR", "60"))
+
+# Answers to the same question are remembered for this many minutes, so popular
+# questions (and floods of the same question) cost almost nothing. The memory is
+# cleared whenever the knowledge changes.
+ANSWER_CACHE_MINUTES = int(os.getenv("ANSWER_CACHE_MINUTES", "60"))
+
+# Shown when someone reaches a limit, so they can still get help.
+PUBLIC_CONTACT_EMAIL = os.getenv("PUBLIC_CONTACT_EMAIL", "info@iim-africa.org")
 
 # --- Emails (Resend) ----------------------------------------------------------
 

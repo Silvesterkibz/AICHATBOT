@@ -13,11 +13,13 @@ Steps for every question:
 """
 
 import re
+import time
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
 from app import config
+from app.rag import knowledge
 from app.rag.knowledge import search, tidy_text
 from app.rate_limit import allow
 
@@ -117,8 +119,63 @@ def _ai_answer(question: str, history: list[dict], chunks: list[dict]) -> dict:
     return {"answer": tidy_text(result.answer), "needs_handoff": result.needs_handoff, "used": used, "mode": "ai"}
 
 
+# ---------------------------------------------------------------------------
+# Remembered answers ("cache")
+# ---------------------------------------------------------------------------
+# Many visitors ask the same things ("What is IIM?"). Working the answer out again
+# each time wastes time (and AI money), so answers are remembered for a while.
+#   - Answers from the approved text never depend on the conversation, so they are
+#     reused for everyone.
+#   - AI answers can depend on earlier messages, so they are only reused for a
+#     visitor's FIRST question.
+# The memory is cleared when the knowledge changes (knowledge.index_version).
+
+_CACHE_SIZE = 500
+_cache: dict[str, tuple[float, int, dict]] = {}   # question -> (time saved, index version, result)
+
+
+def _cache_key(question: str) -> str:
+    """'  What is IIM??' and 'what is iim' are the same question."""
+    return re.sub(r"\s+", " ", question.lower()).strip(" ?!.")
+
+
+def _remembered(question: str, history: list[dict]) -> dict | None:
+    entry = _cache.get(_cache_key(question))
+    if entry is None:
+        return None
+    saved_at, version, result = entry
+    too_old = time.time() - saved_at > config.ANSWER_CACHE_MINUTES * 60
+    if too_old or version != knowledge.index_version:
+        return None
+    first_question = not any(message["role"] == "user" for message in history)
+    if result["mode"] == "ai" and not first_question:
+        return None
+    return dict(result)
+
+
+def _remember(question: str, result: dict) -> None:
+    if config.ANSWER_CACHE_MINUTES <= 0:
+        return
+    if len(_cache) >= _CACHE_SIZE:
+        _cache.pop(next(iter(_cache)))          # forget the oldest one
+    _cache[_cache_key(question)] = (time.time(), knowledge.index_version, dict(result))
+
+
 def answer_question(question: str, history: list[dict]) -> dict:
-    """Returns {answer, needs_handoff, used (chunks), mode}."""
+    """Returns {answer, needs_handoff, used (chunks), mode}.
+
+    Uses a remembered answer when there is one (see above); otherwise works it out.
+    """
+    remembered = _remembered(question, history)
+    if remembered is not None:
+        return remembered
+    result = _work_out_answer(question, history)
+    _remember(question, result)
+    return result
+
+
+def _work_out_answer(question: str, history: list[dict]) -> dict:
+    """Personal check -> search -> AI answer or approved text."""
     if needs_person(question):
         return {"answer": HANDOFF_PERSONAL, "needs_handoff": True, "used": [], "mode": "handoff"}
 
