@@ -44,7 +44,7 @@ Rules:
   team can help, and set needs_handoff to true.
 - Questions about a person's own account, application, payment or certificate need a staff
   member: set needs_handoff to true.
-- In source_ids, list the ids (in square brackets in the KNOWLEDGE) of the chunks you used.
+- In source_ids, list the labels of the KNOWLEDGE parts you used, exactly as written, e.g. ["S1"].
 - Never ask for passwords, payment details or ID numbers.
 - You cannot create tickets, send emails or change anything. Never say you did.
 - Reply in the visitor's language if possible."""
@@ -54,7 +54,7 @@ class AIAnswer(BaseModel):
     """The exact shape we ask the AI to reply in (LangChain enforces it)."""
     answer: str = Field(description="The reply to show the visitor.")
     needs_handoff: bool = Field(description="True if a staff member should help.")
-    source_ids: list[str] = Field(description="Ids of the knowledge chunks used.")
+    source_ids: list[str] = Field(description='Labels of the KNOWLEDGE parts used, e.g. ["S1", "S2"].')
 
 
 HANDOFF_NOT_FOUND = ("I couldn't find an answer to that in our information. "
@@ -93,9 +93,12 @@ def _ai_answer(question: str, history: list[dict], chunks: list[dict]) -> dict:
     model = ChatOpenAI(model=config.OPENAI_MODEL, api_key=config.OPENAI_API_KEY, timeout=30, max_retries=1)
     structured_model = model.with_structured_output(AIAnswer)
 
+    # Each knowledge part gets a short, simple label (S1, S2, ...). Short labels are
+    # copied back reliably by the AI; long ids like "student-membership-q" were not.
+    labels = {f"S{number}": chunk for number, chunk in enumerate(chunks, start=1)}
     knowledge = "\n\n".join(
-        f"[{chunk['id']}] " + (f"Matched question: {chunk['matched']}\n" if chunk.get("matched") else "") + chunk["text"]
-        for chunk in chunks)
+        f"[{label}] " + (f"Matched question: {chunk['matched']}\n" if chunk.get("matched") else "") + chunk["text"]
+        for label, chunk in labels.items())
     messages = [SystemMessage(content=RULES)]
     for message in history:   # the last few messages, so follow-up questions make sense
         if message["role"] == "user":
@@ -107,15 +110,22 @@ def _ai_answer(question: str, history: list[dict], chunks: list[dict]) -> dict:
     result: AIAnswer = structured_model.invoke(messages)
 
     # --- Check the AI's reply before showing it -------------------------------
-    allowed = {chunk["id"]: chunk for chunk in chunks}
     if not result.answer.strip() or len(result.answer) > 3000:
         raise ValueError("empty or too long answer")
-    if any(source_id not in allowed for source_id in result.source_ids):
-        raise ValueError("the AI named a source we did not give it")
-    if not result.needs_handoff and not result.source_ids:
+
+    # Accept small formatting differences: "[S1]", "s1", " S1 " and "1" all mean S1.
+    named = []
+    for source_id in result.source_ids:
+        label = source_id.strip().strip("[]").strip().upper()
+        if label.isdigit():
+            label = f"S{label}"
+        if label not in labels:
+            raise ValueError(f"the AI named a source we did not give it ({source_id[:40]!r})")
+        named.append(label)
+    if not result.needs_handoff and not named:
         raise ValueError("an answer without sources")
 
-    used = [allowed[source_id] for source_id in dict.fromkeys(result.source_ids)]
+    used = [labels[label] for label in dict.fromkeys(named)]
     return {"answer": tidy_text(result.answer), "needs_handoff": result.needs_handoff, "used": used, "mode": "ai"}
 
 
@@ -124,10 +134,8 @@ def _ai_answer(question: str, history: list[dict], chunks: list[dict]) -> dict:
 # ---------------------------------------------------------------------------
 # Many visitors ask the same things ("What is IIM?"). Working the answer out again
 # each time wastes time (and AI money), so answers are remembered for a while.
-#   - Answers from the approved text never depend on the conversation, so they are
-#     reused for everyone.
-#   - AI answers can depend on earlier messages, so they are only reused for a
-#     visitor's FIRST question.
+#   - Only a visitor's FIRST question uses the memory. Later questions can depend on
+#     what was said before ("what about fees for that?"), so they are always worked out.
 # The memory is cleared when the knowledge changes (knowledge.index_version).
 
 _CACHE_SIZE = 500
@@ -147,9 +155,6 @@ def _remembered(question: str, history: list[dict]) -> dict | None:
     too_old = time.time() - saved_at > config.ANSWER_CACHE_MINUTES * 60
     if too_old or version != knowledge.index_version:
         return None
-    first_question = not any(message["role"] == "user" for message in history)
-    if result["mode"] == "ai" and not first_question:
-        return None
     return dict(result)
 
 
@@ -166,11 +171,14 @@ def answer_question(question: str, history: list[dict]) -> dict:
 
     Uses a remembered answer when there is one (see above); otherwise works it out.
     """
-    remembered = _remembered(question, history)
-    if remembered is not None:
-        return remembered
+    first_question = not any(message["role"] == "user" for message in history)
+    if first_question:
+        remembered = _remembered(question, history)
+        if remembered is not None:
+            return remembered
     result = _work_out_answer(question, history)
-    _remember(question, result)
+    if first_question:
+        _remember(question, result)
     return result
 
 
@@ -180,6 +188,12 @@ def _work_out_answer(question: str, history: list[dict]) -> dict:
         return {"answer": HANDOFF_PERSONAL, "needs_handoff": True, "used": [], "mode": "handoff"}
 
     chunks = search(question)
+    if not chunks:
+        # A follow-up like "what proof would I need for that?" has little to search for
+        # on its own, so search again together with the visitor's previous question.
+        previous = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+        if previous:
+            chunks = search(f"{previous} {question}")
     if not chunks:
         return {"answer": HANDOFF_NOT_FOUND, "needs_handoff": True, "used": [], "mode": "handoff"}
 
