@@ -165,6 +165,18 @@ CREATE INDEX IF NOT EXISTS idx_tickets_email   ON tickets(customer_email);
 """
 
 
+def add_history(connection, ticket_id: int, user_id: int | None, action: str, details: str) -> None:
+    """Add one line to a ticket's history (shown in the ticket pop-up).
+
+    user_id is empty (None) when the system or a website visitor did it, not a staff member.
+    Every part of the app uses this one function, so history lines always look the same.
+    """
+    connection.execute(
+        "INSERT INTO ticket_history (ticket_id, user_id, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
+        (ticket_id, user_id, action, details, now()),
+    )
+
+
 def _add_column_if_missing(connection, table: str, column: str, definition: str) -> None:
     """Add a new column to an existing table (for databases made by an older version)."""
     existing = [row["name"] for row in connection.execute(f"PRAGMA table_info({table})")]

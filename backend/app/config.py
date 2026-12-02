@@ -18,7 +18,7 @@ PROJECT_FOLDER = BACKEND_FOLDER.parent
 # .env is listed in .gitignore, so secrets are never shared by accident.
 load_dotenv(BACKEND_FOLDER / ".env")
 
-# Where the app keeps its data files (the SQLite database, later the Chroma folder).
+# Where the app keeps its data files (the SQLite database and the Chroma search index).
 # On a hosting server we set DATA_DIR to the permanent storage volume.
 DATA_DIR = Path(os.getenv("DATA_DIR", BACKEND_FOLDER / "data"))
 

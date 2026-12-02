@@ -14,7 +14,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app import config
-from app.database import get_connection, now
+from app.database import add_history, get_connection, now
 from app.emails import send_ticket_received
 from app.rag.answer import answer_question
 from app.rate_limit import allow, client_ip, hashed
@@ -118,12 +118,8 @@ def create_ticket(body: NewTicket, request: Request, background: BackgroundTasks
             "chat_transcript, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (reference, name, email, body.phone.strip(), message, transcript, now(), now()),
         )
-        # History: user_id is empty (NULL) because a visitor, not a staff member, did this.
-        connection.execute(
-            "INSERT INTO ticket_history (ticket_id, user_id, action, details, created_at) "
-            "VALUES (?, NULL, 'created', 'Request sent from the website', ?)",
-            (cursor.lastrowid, now()),
-        )
+        # History: no user (None) because a visitor, not a staff member, did this.
+        add_history(connection, cursor.lastrowid, None, "created", "Request sent from the website")
         ticket_id = cursor.lastrowid
         # Both inserts are saved together when this `with` block ends (or neither is).
 

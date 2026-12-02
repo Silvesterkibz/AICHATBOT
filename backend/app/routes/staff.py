@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.audit import audit
-from app.database import get_connection, now
+from app.database import add_history, get_connection, now
 from app.security import (
     end_all_sessions, hash_password, require_admin, same_site_only, temporary_password, valid_email,
 )
@@ -138,11 +138,7 @@ def change_staff(user_id: int, body: StaffChanges, request: Request, admin: dict
                 connection.execute(
                     "UPDATE tickets SET assigned_to = NULL, updated_at = ? WHERE id = ?", (now(), ticket["id"])
                 )
-                connection.execute(
-                    "INSERT INTO ticket_history (ticket_id, user_id, action, details, created_at) "
-                    "VALUES (?, ?, 'unassigned', ?, ?)",
-                    (ticket["id"], admin["id"], f"{account['name']} was disabled", now()),
-                )
+                add_history(connection, ticket["id"], admin["id"], "unassigned", f"{account['name']} was disabled")
 
     if body.is_active is False:
         end_all_sessions(user_id)   # sign them out immediately

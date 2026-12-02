@@ -1,7 +1,6 @@
-from getpass import getpass
-
 from app.database import create_tables, get_connection, now
-from app.security import hash_password, password_problem, valid_email
+from app.password_prompt import ask_new_password
+from app.security import hash_password, valid_email
 
 
 def main() -> None:
@@ -24,17 +23,8 @@ def main() -> None:
             return
 
     
-    for attempt in range(3):# 3 login attempts
-        password = getpass("Password (at least 12 characters, hidden): ")
-        problem = password_problem(password, email)
-        if problem:
-            print(f"{problem} (you typed {len(password)} characters) - try again.")
-            continue
-        if getpass("Type the password again: ") != password:
-            print("The passwords do not match - try again.")
-            continue
-        break
-    else:
+    password = ask_new_password(email)   # same rules and prompts as reset_password.py / create_admin.py
+    if password is None:
         print("No account created.")
         return
 

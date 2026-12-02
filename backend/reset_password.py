@@ -11,11 +11,10 @@ as create_admin.py. It also:
   - writes a line in the security log (audit_log).
 """
 
-from getpass import getpass
-
 from app.audit import audit
 from app.database import create_tables, get_connection
-from app.security import end_all_sessions, hash_password, password_problem
+from app.password_prompt import ask_new_password
+from app.security import end_all_sessions, hash_password
 
 
 def main() -> None:
@@ -36,17 +35,8 @@ def main() -> None:
     print(f"Account: {account['name']} ({account['role']})"
           + ("" if account["is_active"] else " - this account is DISABLED"))
 
-    for attempt in range(3):   # 3 tries to type a good password
-        password = getpass("New password (at least 12 characters, hidden): ")
-        problem = password_problem(password, email)
-        if problem:
-            print(f"{problem} (you typed {len(password)} characters) - try again.")
-            continue
-        if getpass("Type the new password again: ") != password:
-            print("The passwords do not match - try again.")
-            continue
-        break
-    else:
+    password = ask_new_password(email)   # same rules and prompts as reset_password.py / create_admin.py
+    if password is None:
         print("Password not changed.")
         return
 

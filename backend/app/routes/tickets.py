@@ -23,7 +23,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app import config
-from app.database import get_connection, now
+from app.database import add_history, get_connection, now
 from app.emails import send_staff_reply, send_ticket_resolved
 from app.security import current_user, current_user_quiet, same_site_only
 
@@ -64,13 +64,6 @@ def _can_view(user: dict, ticket) -> bool:
 
 def _can_edit(user: dict, ticket) -> bool:
     return user["role"] == "admin" or ticket["assigned_to"] == user["id"]
-
-
-def _add_history(connection, ticket_id: int, user_id: int, action: str, details: str) -> None:
-    connection.execute(
-        "INSERT INTO ticket_history (ticket_id, user_id, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
-        (ticket_id, user_id, action, details, now()),
-    )
 
 
 def _summary(row) -> dict:
@@ -205,7 +198,7 @@ def take_ticket(ticket_id: int, user: dict = Depends(current_user)):
         )
         if result.rowcount == 0:
             raise HTTPException(status_code=409, detail="Someone else has already taken this ticket.")
-        _add_history(connection, ticket_id, user["id"], "assigned", f"Taken by {user['name']}")
+        add_history(connection, ticket_id, user["id"], "assigned", f"Taken by {user['name']}")
     return {"taken": True}
 
 
@@ -219,7 +212,7 @@ def release_ticket(ticket_id: int, user: dict = Depends(current_user)):
         if not _can_edit(user, ticket):
             raise HTTPException(status_code=403, detail="You can only return tickets assigned to you.")
         connection.execute("UPDATE tickets SET assigned_to = NULL, updated_at = ? WHERE id = ?", (now(), ticket_id))
-        _add_history(connection, ticket_id, user["id"], "unassigned", f"Returned to the queue by {user['name']}")
+        add_history(connection, ticket_id, user["id"], "unassigned", f"Returned to the queue by {user['name']}")
     return {"released": True}
 
 
@@ -241,14 +234,14 @@ def change_ticket(ticket_id: int, body: TicketChanges, background: BackgroundTas
 
         if "status" in sent and body.status and body.status != ticket["status"]:
             connection.execute("UPDATE tickets SET status = ? WHERE id = ?", (body.status, ticket_id))
-            _add_history(connection, ticket_id, user["id"], "status changed", f"{ticket['status']} -> {body.status}")
+            add_history(connection, ticket_id, user["id"], "status changed", f"{ticket['status']} -> {body.status}")
             if body.status == "Resolved":
                 # Email the customer after the reply is sent (so staff do not wait for it).
                 background.add_task(send_ticket_resolved, ticket_id)
 
         if "priority" in sent and body.priority and body.priority != ticket["priority"]:
             connection.execute("UPDATE tickets SET priority = ? WHERE id = ?", (body.priority, ticket_id))
-            _add_history(connection, ticket_id, user["id"], "priority changed", f"{ticket['priority']} -> {body.priority}")
+            add_history(connection, ticket_id, user["id"], "priority changed", f"{ticket['priority']} -> {body.priority}")
 
         if "assigned_to" in sent and body.assigned_to != ticket["assigned_to"]:
             if body.assigned_to is None:
@@ -261,7 +254,7 @@ def change_ticket(ticket_id: int, body: TicketChanges, background: BackgroundTas
                     raise HTTPException(status_code=400, detail="Choose an active staff member.")
                 details = f"Assigned to {person['name']}"
             connection.execute("UPDATE tickets SET assigned_to = ? WHERE id = ?", (body.assigned_to, ticket_id))
-            _add_history(connection, ticket_id, user["id"], "assigned", details)
+            add_history(connection, ticket_id, user["id"], "assigned", details)
 
         connection.execute("UPDATE tickets SET updated_at = ? WHERE id = ?", (now(), ticket_id))
     # Tell the dashboard whether a "resolved" email can go out (email set up or not).
@@ -275,7 +268,7 @@ def add_note(ticket_id: int, body: NewNote, user: dict = Depends(current_user)):
         ticket = _load_ticket(connection, ticket_id)
         if not _can_edit(user, ticket):
             raise HTTPException(status_code=403, detail="You can only add notes to tickets assigned to you.")
-        _add_history(connection, ticket_id, user["id"], "note", body.text.strip())
+        add_history(connection, ticket_id, user["id"], "note", body.text.strip())
         connection.execute("UPDATE tickets SET updated_at = ? WHERE id = ?", (now(), ticket_id))
     return {"added": True}
 
@@ -298,10 +291,10 @@ def reply_to_customer(ticket_id: int, body: NewReply, user: dict = Depends(curre
         raise HTTPException(status_code=502, detail="The email service did not accept the reply. Nothing was sent - please try again.")
 
     with get_connection() as connection:
-        _add_history(connection, ticket_id, user["id"], "reply", text)
+        add_history(connection, ticket_id, user["id"], "reply", text)
         # A reply means someone is working on it.
         if ticket["status"] == "Open":
             connection.execute("UPDATE tickets SET status = 'In progress' WHERE id = ?", (ticket_id,))
-            _add_history(connection, ticket_id, user["id"], "status changed", "Open -> In progress")
+            add_history(connection, ticket_id, user["id"], "status changed", "Open -> In progress")
         connection.execute("UPDATE tickets SET updated_at = ? WHERE id = ?", (now(), ticket_id))
     return {"sent": True}

@@ -17,7 +17,7 @@ import json
 import urllib.request
 
 from app import config
-from app.database import get_connection, now
+from app.database import add_history, get_connection
 
 
 def send_email(to: str, subject: str, text: str) -> str:
@@ -56,11 +56,7 @@ def _ticket(ticket_id: int):
 
 def _note_in_history(ticket_id: int, what: str, result: str) -> None:
     with get_connection() as connection:
-        connection.execute(
-            "INSERT INTO ticket_history (ticket_id, user_id, action, details, created_at) "
-            "VALUES (?, NULL, 'email', ?, ?)",
-            (ticket_id, f"{what}: {result}", now()),
-        )
+        add_history(connection, ticket_id, None, "email", f"{what}: {result}")
 
 
 def _reply_line() -> str:
